@@ -1,0 +1,305 @@
+*featurefocus.txt*	Feature Focus for Neovim	Last change: 2026 June
+
+*featurefocus*
+                            FEATURE FOCUS FOR NEOVIM
+                  Focus on a single symbol — dim, fold, export
+
+==============================================================================
+CONTENTS                                            *featurefocus-contents*
+
+  1. Introduction  .............................. |featurefocus-intro|
+  2. Requirements  .............................. |featurefocus-requirements|
+  3. Installation ............................... |featurefocus-installation|
+  4. Configuration .............................. |featurefocus-config|
+  5. Commands ................................... |featurefocus-commands|
+  6. Keybindings ................................ |featurefocus-keybindings|
+  7. Highlight Groups ........................... |featurefocus-highlights|
+  8. API ........................................ |featurefocus-api|
+  9. About ...................................... |featurefocus-about|
+
+==============================================================================
+1. INTRODUCTION                                     *featurefocus-intro*
+
+Feature Focus lets you isolate a single function, class, or symbol across
+your Neovim workspace. Non-focused code dims or folds away, and you can
+export the focused context as Markdown or JSON for use with AI prompts.
+
+Core workflow:
+  1. Place cursor inside a function, class, or method.
+  2. Run |:FeatureFocus| — the plugin queries your language server to resolve
+     the symbol and find every reference across the workspace.
+  3. Non-focused code dims automatically.
+  4. Optionally fold non-focused regions (|:FeatureFocusFold|).
+  5. Export the context (|:FeatureFocusExport|) for use with AI agents.
+
+==============================================================================
+2. REQUIREMENTS                                 *featurefocus-requirements*
+
+  • Neovim >= 0.9 (0.10+ recommended for best LSP support).
+  • An active language server for the filetype you are editing (LSP
+    must support documentSymbol and references providers).
+  • (Optional) win32yank, pbcopy, xclip, or |+clipboard| for clipboard
+    export.
+
+==============================================================================
+3. INSTALLATION                                   *featurefocus-installation*
+
+lazy.nvim ~
+>
+  {
+    "iapetus911/nvim-featurefocus",
+    lazy = true,
+    cmd = "FeatureFocus",
+    keys = {
+      { "<C-f><C-f>", desc = "Focus symbol" },
+      { "<C-f><C-c>", desc = "Clear focus" },
+    },
+    opts = {},  -- default configuration
+  }
+<
+
+paq ~
+>
+  require("paq") { "iapetus911/nvim-featurefocus" }
+  require("featurefocus").setup({})
+<
+
+vim-plug ~
+>
+  Plug "iapetus911/nvim-featurefocus"
+  lua require("featurefocus").setup({})
+<
+
+After installation, call |featurefocus-setup| in your init.lua:
+>
+  require("featurefocus").setup({
+    dim_opacity = 0.3,
+    auto_focus = true,
+    auto_fold = false,
+  })
+<
+
+==============================================================================
+4. CONFIGURATION                                   *featurefocus-config*
+
+The |featurefocus-setup| function accepts a table of options. All fields are
+optional — missing keys use defaults.
+
+                                    *featurefocus-config-dim_opacity*
+dim_opacity (number, default: 0.3)
+  Opacity of dimmed (non-focused) code. 0 = invisible, 1 = no dimming.
+
+                                    *featurefocus-config-auto_focus*
+auto_focus (boolean, default: true)
+  When true, moving the cursor automatically resolves and focuses the
+  symbol under the cursor. Disable with |:FeatureFocusToggle|.
+
+                                    *featurefocus-config-auto_fold*
+auto_fold (boolean, default: false)
+  When true, non-focused regions are folded automatically on focus.
+
+                                    *featurefocus-config-dim_opacity*
+highlight_group (string, default: "FeatureFocusDim")
+  Highlight group used for dimmed lines.
+
+                                    *featurefocus-config-fold_method*
+fold_method (string, default: "expr")
+  Folding method passed to 'foldmethod'. Typically "expr" or "indent".
+
+                                    *featurefocus-config-max_session_history*
+max_session_history (integer, default: 50)
+  Maximum entries in the symbol navigation history circular buffer.
+
+                                    *featurefocus-config-include_references*
+include_references (boolean, default: true)
+  Whether to include LSP references when focusing a symbol.
+
+                                    *featurefocus-config-include_callee_defs*
+include_callee_defs (boolean, default: false)
+  Whether to also resolve definitions of called functions (slower).
+
+                                    *featurefocus-config-max_reference_files*
+max_reference_files (integer, default: 20)
+  Cap on the number of files scanned for references.
+
+                                    *featurefocus-config-show_focus_border*
+show_focus_border (boolean, default: true)
+  Show a sign column indicator on focused lines.
+
+                                    *featurefocus-config-export_format*
+export_format (string, default: "markdown")
+  Export format: "markdown" or "json".
+
+                                    *featurefocus-config-exclude_patterns*
+exclude_patterns (table, default: {"node_modules/*", ".git/*"})
+  Glob patterns for paths excluded from reference scanning.
+
+                                    *featurefocus-config-default_keymaps*
+default_keymaps (boolean, default: true)
+  Whether to register the default |<Plug>| keybindings.
+
+Full example with all options:
+>
+  require("featurefocus").setup({
+    dim_opacity          = 0.25,
+    highlight_group      = "FeatureFocusDim",
+    fold_method          = "expr",
+    auto_focus           = true,
+    max_session_history  = 50,
+    auto_fold            = false,
+    include_references   = true,
+    include_callee_defs  = false,
+    max_reference_files  = 20,
+    show_focus_border    = true,
+    export_format        = "markdown",
+    exclude_patterns     = { "node_modules/*", ".git/*" },
+    default_keymaps      = true,
+  })
+<
+
+==============================================================================
+5. COMMANDS                                         *featurefocus-commands*
+
+                                                *:FeatureFocus*
+:FeatureFocus
+  Resolve the symbol at the cursor position and enter focus mode.
+  All code outside the symbol and its references is dimmed.
+
+                                                *:FeatureFocusClear*
+:FeatureFocusClear
+  Clear focus decorations and folds for the current buffer.
+
+                                                *:FeatureFocusToggle*
+:FeatureFocusToggle
+  Toggle auto-focus mode for the current window. When enabled, moving
+  the cursor automatically triggers focus on the symbol under it.
+
+                                                *:FeatureFocusNext*
+:FeatureFocusNext
+  Move to the next symbol in the document symbol tree (wraps around).
+  Accepts a count prefix:  3|:FeatureFocusNext|
+
+                                                *:FeatureFocusPrev*
+:FeatureFocusPrev
+  Move to the previous symbol in the document symbol tree (wraps).
+  Accepts a count prefix.
+
+                                                *:FeatureFocusBack*
+:FeatureFocusBack
+  Navigate backward through the symbol navigation history.
+
+                                                *:FeatureFocusForward*
+:FeatureFocusForward
+  Navigate forward through the symbol navigation history.
+
+                                                *:FeatureFocusFold*
+:FeatureFocusFold!
+  Fold all non-focused regions, keeping only the focused symbol and
+  its references visible.
+  With [!] toggle folding on/off.
+
+                                                *:FeatureFocusFoldCallers*
+:FeatureFocusFoldCallers!
+  Fold to show only the focused symbol and its callers.
+  With [!] toggle folding on/off.
+
+                                                *:FeatureFocusUnfold*
+:FeatureFocusUnfold
+  Unfold all regions (calls |zR|).
+
+                                                *:FeatureFocusExport*
+:FeatureFocusExport
+  Open the focus context as a Markdown document in a scratch buffer
+  (filetype=markdown, bufhidden=wipe). Reuses an existing export
+  buffer if one is already open.
+
+                                                *:FeatureFocusExportClipboard*
+:FeatureFocusExportClipboard
+  Copy the focus context Markdown to the system clipboard.
+
+                                                *:FeatureFocusExportJSON*
+:FeatureFocusExportJSON
+  Serialize the focus context as JSON and copy it to the system
+  clipboard.
+
+==============================================================================
+6. KEYBINDINGS                                     *featurefocus-keybindings*
+
+All keybindings use the |<Plug>| prefix so you can remap them:
+>
+  nmap <leader>ff <Plug>(featurefocus-focus)
+  nmap <leader>fc <Plug>(featurefocus-clear)
+  nmap <leader>ft <Plug>(featurefocus-toggle)
+  nmap <leader>fn <Plug>(featurefocus-next)
+  nmap <leader>fp <Plug>(featurefocus-prev)
+  nmap <leader>fb <Plug>(featurefocus-back)
+  nmap <leader>fF <Plug>(featurefocus-forward)
+  nmap <leader>fz <Plug>(featurefocus-fold)
+  nmap <leader>fZ <Plug>(featurefocus-fold-callers)
+  nmap <leader>fu <Plug>(featurefocus-unfold)
+  nmap <leader>fe <Plug>(featurefocus-export)
+  nmap <leader>fE <Plug>(featurefocus-export-clipboard)
+  nmap <leader>fj <Plug>(featurefocus-export-json)
+<
+
+Complete list of <Plug> mappings:
+  <Plug>(featurefocus-focus)          Focus symbol at cursor
+  <Plug>(featurefocus-clear)          Clear focus
+  <Plug>(featurefocus-toggle)         Toggle auto-focus
+  <Plug>(featurefocus-fold)           Fold non-focused regions
+  <Plug>(featurefocus-fold-callers)   Fold to show callers only
+  <Plug>(featurefocus-unfold)         Unfold all
+  <Plug>(featurefocus-back)           History back
+  <Plug>(featurefocus-forward)        History forward
+  <Plug>(featurefocus-next)           Next symbol
+  <Plug>(featurefocus-prev)           Previous symbol
+  <Plug>(featurefocus-export)         Export markdown
+  <Plug>(featurefocus-export-clipboard) Export to clipboard
+  <Plug>(featurefocus-export-json)    Export JSON
+
+==============================================================================
+7. HIGHLIGHT GROUPS                               *featurefocus-highlights*
+
+                                                *hl-FeatureFocusDim*
+FeatureFocusDim (default: blend of fg toward bg by dim_opacity)
+  Used for dimmed (non-focused) lines.
+
+                                                *hl-FeatureFocusCurrentSymbol*
+FeatureFocusCurrentSymbol (default: links to |hl-Special|)
+  Used for the currently focused symbol.
+
+                                                *hl-FeatureFocusCaller*
+FeatureFocusCaller (default: links to |hl-Underlined|)
+  Used for caller/call-site ranges.
+
+All groups are created with `default = true`, so they can be overridden by
+your colorscheme or an explicit |:highlight| command:
+>
+  highlight FeatureFocusDim guifg=#555555
+<
+
+==============================================================================
+8. API                                                    *featurefocus-api*
+
+featurefocus.setup({opts})                            *featurefocus-setup*
+  Initialize the plugin. Accepts an optional configuration table (see
+  |featurefocus-config|). Call once in your init.lua.
+
+featurefocus.config                                    *featurefocus-config*
+  The resolved configuration table (available after |featurefocus-setup|).
+
+featurefocus.is_nvim_010                              *featurefocus-is_nvim_010*
+featurefocus.is_nvim_09
+  Boolean flags indicating the running Neovim version, set during module
+  load.
+
+==============================================================================
+9. ABOUT                                                 *featurefocus-about*
+
+Source: <https://github.com/iapetus911/nvim-featurefocus>
+
+Feature Focus for Neovim — focus on a single function, class, or symbol
+across your workspace. Unrelated code dims or folds, and focused context
+can be exported for AI prompts.
+
+ vim:tw=78:ts=2:sw=2:et:ft=help:norl:
